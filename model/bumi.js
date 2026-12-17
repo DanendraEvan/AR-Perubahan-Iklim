@@ -68,7 +68,8 @@
         tombol: [
           { id: 'potongan', nama: 'Mode potongan', awal: false },
           { id: 'label', nama: 'Label', awal: true },
-          { id: 'jeda', nama: 'Jeda', awal: false }
+          { id: 'jeda', nama: 'Jeda', awal: false },
+          { id: 'setengah', nama: 'Setengah atmosfer', awal: false }
         ]
       };
     
@@ -96,7 +97,7 @@
           const LG = this.LG = {}, orb = this.orb = [], self = this;
           DATA.slice().reverse().forEach(l => { LG[l.k] = new T.Group(); root.add(LG[l.k]); });
           let cur = 'tro';
-          this.sel = null; this.paused = false; this.cutOn = false;
+          this.sel = null; this.paused = false; this.cutOn = false; this.half = false;
           this.cp0 = new T.Plane(new T.Vector3(0, 0, -1), 0); this.cp = new T.Plane();
           const M = (c, e) => new T.MeshLambertMaterial({ color: c, flatShading: true, emissive: e || 0 });
           const box = (w, h, d, m, x, y, z) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x || 0, y || 0, z || 0); return o; };
@@ -105,7 +106,10 @@
           const fin = (g, s) => { g.scale.setScalar(s); return g; };
           const SOL = () => M(0x2a4fb0, 0x0a1a50);
           // Cincin pembatas: pipa tipis (torus) agar terlihat jelas; t = tebal pipa (opsional)
-          const ring = (r, c, o, t) => { const m = new T.Mesh(new T.TorusGeometry(r, t || .06, 8, 96), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false })); m.renderOrder = 300; return m; };
+          // sw = geometri penuh/setengah yang ditukar saat mode setengah; halves = garis dasar mode setengah
+          const sw = this.sw = [], halves = this.halves = [];
+          const dua = (o, half) => { sw.push({ o: o, full: o.geometry, half: half }); return o; };
+          const ring = (r, c, o, t) => { const m = new T.Mesh(new T.TorusGeometry(r, t || .06, 8, 96), new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false })); m.renderOrder = 300; return dua(m, new T.TorusGeometry(r, t || .06, 8, 96).rotateX(Math.PI / 2)); };
     
           // Bumi (low-poly, sama dengan demo)
           const BL = [[5,20,30,22],[-17,25,16,16],[27,15,12,28],[50,60,20,60],[32,95,22,30],[25,50,10,14],[60,20,12,25],[20,78,10,8],[-2,115,5,14],[-3,135,4,10],[47,-100,20,28],[65,-105,12,35],[20,-100,10,12],[72,-40,9,14],[-10,-60,20,14],[-32,-66,18,9],[-25,135,10,17],[-40,172,6,4]];
@@ -135,8 +139,13 @@
           DATA.forEach(l => {
             const m = new T.Mesh(new T.SphereGeometry(l.r1, 48, 32), new T.MeshBasicMaterial({ color: l.col, transparent: true, opacity: .26, side: T.DoubleSide, depthWrite: false }));
             m.renderOrder = Math.round(200 - l.r1 * 10); LG[l.k].add(m); LG[l.k].add(ring(l.r1, l.bd, .95)); sh[l.k] = m;
+            dua(m, new T.SphereGeometry(l.r1, 48, 32, 0, TAU, 0, Math.PI / 2));
+            // Lantai penampang (hanya mode setengah)
+            const f = new T.Mesh(new T.RingGeometry(l.r0, l.r1, 96).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: l.col, transparent: true, opacity: .35, side: T.DoubleSide, depthWrite: false }));
+            f.renderOrder = 250; f.visible = false; LG[l.k].add(f); halves.push(f);
           });
           const oz = this.oz = new T.Mesh(new T.SphereGeometry(6.05, 40, 28), new T.MeshBasicMaterial({ color: 0x6ef0b0, transparent: true, opacity: .14, side: T.DoubleSide, depthWrite: false }));
+          dua(oz, new T.SphereGeometry(6.05, 40, 28, 0, TAU, 0, Math.PI / 2));
           oz.renderOrder = 150; LG.str.add(oz); LG.str.add(ring(6.05, 0x6ef0b0, .8, .03));
           LG.the.add(ring(7.7, 0xffffff, .8, .03)); LG.exo.add(ring(8.8, DATA[1].bd, .95));
     
@@ -150,10 +159,17 @@
           const lbl = (txt, color, small, grp, x, y) => {
             const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96;
             const cx = cv.getContext('2d');
-            cx.font = (small ? '500 34px' : '700 44px') + ' system-ui, Arial, sans-serif';
-            cx.textBaseline = 'middle'; cx.textAlign = small ? 'left' : 'center';
-            cx.shadowColor = '#000'; cx.shadowBlur = 8; cx.fillStyle = color;
-            cx.fillText(txt, small ? 10 : 256, 48);
+            cx.font = (small ? '600 32px' : '700 36px') + ' system-ui, Arial, sans-serif';
+            cx.textBaseline = 'middle'; cx.textAlign = 'left';
+            // Latar gelap bergaris tepi agar tulisan tidak menyatu dengan warna
+            const tw = Math.min(cx.measureText(txt).width, 470), bw = tw + 32, bx = small ? 3 : 256 - bw / 2, by = 23, bh = 50, rr = 14;
+            cx.beginPath(); cx.moveTo(bx + rr, by);
+            cx.arcTo(bx + bw, by, bx + bw, by + bh, rr); cx.arcTo(bx + bw, by + bh, bx, by + bh, rr);
+            cx.arcTo(bx, by + bh, bx, by, rr); cx.arcTo(bx, by, bx + bw, by, rr); cx.closePath();
+            cx.fillStyle = 'rgba(5,12,28,0.92)'; cx.fill();
+            cx.lineWidth = 4; cx.strokeStyle = color; cx.stroke();
+            cx.fillStyle = small ? color : '#ffffff';
+            cx.fillText(txt, bx + 16, 49, 470);
             const tex = new T.CanvasTexture(cv);
             if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace; else if (T.sRGBEncoding) tex.encoding = T.sRGBEncoding;
             const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
@@ -161,7 +177,7 @@
             const w = small ? 8 : 7.5; sp.scale.set(w, w * 96 / 512, 1);
             sp.position.set(x, y, -.3); sp.renderOrder = 999; grp.add(sp); lbls.push(sp);
           };
-          DATA.forEach(l => lbl(l.n, '#ffffff', false, LG[l.k], 0, (l.r0 + l.r1) / 2));
+          DATA.forEach(l => lbl(l.n, css(l.bd), false, LG[l.k], 0, (l.r0 + l.r1) / 2));
           const pol = (r, deg) => [r * Math.sin(deg * Math.PI / 180), r * Math.cos(deg * Math.PI / 180)];
           [['Lapisan ozon', 6.05, 48, '#6ef0b0', 'str'], ['Garis Karman (100 km)', 7.7, 44, '#ffffff', 'the'], ['Eksobase', 8.8, 40, '#ffd27a', 'exo']].forEach(a => { const q = pol(a[1], a[2]); lbl(a[0], a[3], true, LG[a[4]], q[0], q[1]); });
     
@@ -182,12 +198,13 @@
           const scope = s => { const g = new T.Group(); g.add(cyl(.09, .5, M(0xb0b8c4))); [-1, 1].forEach(k => g.add(box(.4, .015, .16, SOL(), k * .3, 0, .1))); return fin(g, s); };
           const meteor = () => { const g = new T.Group(); g.add(new T.Mesh(new T.DodecahedronGeometry(.07, 0), M(0xff7a1a, 0xff4a00))); g.add(cone(.05, .55, new T.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: .65 }), -.3, -1)); return g; };
           const orbit = (m, r, sp, tilt, ph) => { const pv = new T.Group(), sg = new T.Group(), h = new T.Group();
-            pv.rotation.set(tilt[0], tilt[1], tilt[2]); sg.rotation.y = ph; h.position.x = r; h.rotation.z = -Math.PI / 2; h.add(m); sg.add(h); pv.add(sg); LG[cur].add(pv); orb.push({ g: sg, s: sp }); };
+            pv.rotation.set(tilt[0], tilt[1], tilt[2]); sg.rotation.y = ph; h.position.x = r; h.rotation.z = -Math.PI / 2; h.add(m); sg.add(h); pv.add(sg); LG[cur].add(pv); orb.push({ g: sg, s: sp, pv: pv, h: h, r: r, t: tilt, u: (ph / Math.PI + (sp < 0 ? 1 : 0)) % 2 }); };
     
           // Troposfer
           cur = 'tro';
           const clouds = this.clouds = new T.Group(); LG.tro.add(clouds);
           for (let i = 0; i < 11; i++) { const d = rdir(), cl = cloud(); cl.position.copy(d).multiplyScalar(5.3); cl.quaternion.setFromUnitVectors(Y, d); cl.scale.setScalar(1 + rnd() * .5); clouds.add(cl); }
+          clouds.children.forEach(o => { o.userData.p = o.position.clone(); o.userData.q = o.quaternion.clone(); });
           orbit(balloon(1.7, [0xe53935, 0xffb300]), 5.32, .07, [.4, 0, .3], 0);
           orbit(balloon(1.5, [0x1e88e5, 0xffffff]), 5.32, .06, [-.7, 0, .9], 2);
           orbit(balloon(1.4, [0x43a047, 0xfdd835]), 5.32, .05, [1.1, 0, -.4], 4);
@@ -218,6 +235,9 @@
           const pp = new Float32Array(480); for (let i = 0; i < 160; i++) { const d = rdir().multiplyScalar(8.9 + rnd() * 1.4); pp.set([d.x, d.y, d.z], i * 3); }
           const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.BufferAttribute(pp, 3));
           const part = this.part = new T.Points(pg, new T.PointsMaterial({ color: 0xcfe9ff, size: .1 })); LG.exo.add(part);
+          const hg = pg.clone(), hp = hg.attributes.position;
+          for (let i = 0; i < hp.count; i++) hp.setY(i, Math.abs(hp.getY(i)));
+          dua(part, hg);
     
           this.tm = 0; this.el.setObject3D('mesh', root); this.root = root;
         },
@@ -235,7 +255,47 @@
             this.lbls.forEach(s => { s.visible = on; });
           } else if (id === 'jeda') {
             this.paused = on;
+          } else if (id === 'setengah') {
+            this.setengah(on);
           }
+        },
+
+        // Mode setengah atmosfer (bagian atas); Bumi tetap utuh
+        setengah: function (on) {
+          if (on === this.half) return;
+          this.half = on;
+          this.sw.forEach(a => { a.o.geometry = on ? a.half : a.full; });
+          this.halves.forEach(b => { b.visible = on; });
+          // Sisi potongan menghadap kamera awal: hanya lapisan yang diputar, Bumi tidak
+          Object.keys(this.LG).forEach(x => { this.LG[x].rotation.x = on ? -Math.PI / 2 : 0; });
+          // Tulisan tetap di posisi semula
+          this.lbls.forEach(s => { if (!s.userData.p) s.userData.p = s.position.clone(); s.position.copy(s.userData.p); if (on) s.position.applyAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2); });
+          this.clouds.rotation.y = 0; this.part.rotation.y = 0;
+          if (on) {
+            this.orb.forEach(o => { o.a = o.g.rotation.y; o.g.rotation.y = 0; o.pv.rotation.set(0, 0, 0); });
+            this.jalanSetengah(0);
+          } else {
+            this.orb.forEach(o => { o.g.rotation.y = o.a; o.pv.rotation.set(o.t[0], o.t[1], o.t[2]); o.h.position.set(o.r, 0, 0); o.h.rotation.set(0, 0, -Math.PI / 2); });
+            this.clouds.children.forEach(c => { c.position.copy(c.userData.p); c.quaternion.copy(c.userData.q); });
+          }
+        },
+
+        // Benda bolak-balik di dalam kubah setengah bola (tidak mengelilingi Bumi)
+        jalanSetengah: function (dt) {
+          const lo = .14, span = Math.PI - 2 * lo;
+          this.orb.forEach((o, i) => {
+            o.u = (o.u + Math.abs(o.s) * dt / span) % 2;
+            const maju = o.u < 1, th = lo + (maju ? o.u : 2 - o.u) * span, c = Math.cos(th), s = Math.sin(th), d = maju ? 1 : -1;
+            o.pv.rotation.set(0, i * 2.4, 0); // tiap benda punya jalur sendiri, tersebar di seluruh kubah
+            o.h.position.set(o.r * c, o.r * s, 0);
+            const y = new T.Vector3(c, s, 0), z = new T.Vector3(s * d, -c * d, 0), x = new T.Vector3().crossVectors(y, z);
+            o.h.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z));
+          });
+          const n = this.clouds.children.length;
+          this.clouds.children.forEach((cl, i) => {
+            const th = .2 + (i + .5) / n * (Math.PI - .4) + .12 * Math.sin(this.tm * .4 + i * 1.7), v = new T.Vector3(Math.cos(th), Math.sin(th), 0);
+            v.applyAxisAngle(Y, i * 2.4); cl.position.copy(v).multiplyScalar(5.3); cl.quaternion.setFromUnitVectors(Y, v);
+          });
         },
     
         tick: function (time, delta) {
@@ -243,10 +303,15 @@
           const dt = Math.min(delta / 1000, .05);
           if (!this.paused) {
             this.tm += dt;
-            this.earth.rotation.y += dt * .08; this.clouds.rotation.y += dt * .1; this.part.rotation.y += dt * .02;
-            this.orb.forEach(o => { o.g.rotation.y += o.s * dt; });
+            this.earth.rotation.y += dt * .08;
+            if (this.half) this.jalanSetengah(dt);
+            else {
+              this.clouds.rotation.y += dt * .1; this.part.rotation.y += dt * .02;
+              this.orb.forEach(o => { o.g.rotation.y += o.s * dt; });
+            }
             this.mets.forEach(m => { m.t += m.sp * dt; if (m.t > 1) { m.t = 0; m.d = rdir(); }
-              m.g.position.copy(m.d).multiplyScalar(7.4 - m.t * .9); m.g.lookAt(0, 0, 0); m.g.scale.setScalar(Math.max(.02, 1 - m.t * m.t * .95)); });
+              m.g.position.copy(m.d); if (this.half) { m.g.position.y = Math.max(Math.abs(m.d.y), .15); m.g.position.normalize(); }
+              m.g.position.multiplyScalar(7.4 - m.t * .9); m.g.lookAt(0, 0, 0); m.g.scale.setScalar(Math.max(.02, 1 - m.t * m.t * .95)); });
           }
           // Sorotan lapisan terpilih (halus)
           const k = Math.min(1, dt * 6);

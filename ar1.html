@@ -509,6 +509,24 @@
           padding: 16px;
         }
       }
+      #atmo-half.ui-btn,
+      #ui-rot #atmo-half {
+        top: calc(84px + env(safe-area-inset-top, 0px));
+        right: calc(20px + env(safe-area-inset-right, 0px));
+        width: auto;
+        height: 38px;
+        padding: 0 14px;
+        border-radius: 30px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      #ui-rot.land #atmo-half {
+        top: calc(62px + env(safe-area-inset-top, 0px));
+      }
+      #atmo-half.ui-btn.active {
+        background: #33ccff;
+        color: #000;
+      }
     </style>
 
     <script>
@@ -590,6 +608,9 @@
       <button class="atmo-num-btn" type="button" data-layer="5" title="Eksosfer">5</button>
       <button class="atmo-num-btn reset-btn" id="atmo-reset" type="button" title="Tampilkan Semua Lapisan">↺</button>
     </div>
+
+    <!-- Tombol terpisah: setengah bola -->
+    <button class="ui-btn" id="atmo-half" type="button" aria-pressed="false">◓ SETENGAH BOLA</button>
 
     <!-- Kartu Penjelasan Lapisan Atmosfer -->
     <div id="atmo-card" role="region" aria-live="polite">
@@ -1070,6 +1091,22 @@
     </script>
 
     <script>
+      // Tombol mode setengah atmosfer (Bumi tetap utuh)
+      (function () {
+        const btn = document.getElementById("atmo-half");
+        let aktif = false;
+        btn.addEventListener("click", function () {
+          const el = document.getElementById("model-utama");
+          if (!el || !el.components["atmosfer-model"]) return;
+          aktif = !aktif;
+          window.MODEL_API.atur("setengah", aktif);
+          btn.classList.toggle("active", aktif);
+          btn.setAttribute("aria-pressed", String(aktif));
+        });
+      })();
+    </script>
+
+    <script>
       /* ARAH SELURUH UI MENGIKUTI ARAH HP SEBENARNYA (sensor gravitasi) */
       (function () {
         const D = Math.PI / 180;
@@ -1081,6 +1118,7 @@
           "btn-menu",
           "btn-info",
           "atmo-nav",
+          "atmo-half",
           "atmo-card",
           "overlay",
           "menu-panel",

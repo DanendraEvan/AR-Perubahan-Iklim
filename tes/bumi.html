@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Atmosfer Bumi (tanpa AR)</title>
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <script src="../model/bumi.js"></script>
+  <style>
+    body { margin: 0; overflow: hidden; background: #02050d; font-family: system-ui, Arial, sans-serif; user-select: none; touch-action: none; }
+    #nav { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 10; display: flex; gap: 8px; }
+    #nav button { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid #33ccff; background: #000a; color: #33ccff; font-weight: 700; font-size: 15px; cursor: pointer; }
+    #nav button.active { background: #33ccff; color: #000; }
+    #card { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 10; width: min(88vw, 360px); box-sizing: border-box; padding: 12px 16px; border: 1.5px solid #33ccff; border-radius: 12px; background: #020a18e6; color: #e2f4ff; font-size: 13px; line-height: 1.5; }
+    #card h3 { margin: 0 0 4px; color: #33ccff; font-size: 15px; }
+    #card p { margin: 6px 0 0; }
+#half { position: fixed; top: 16px; right: 16px; z-index: 10; padding: 10px 16px; border-radius: 30px; border: 1.5px solid #33ccff; background: #000a; color: #33ccff; font-weight: 700; font-size: 12px; cursor: pointer; }
+    #half.active { background: #33ccff; color: #000; }
+  </style>
+</head>
+<body>
+  <div id="card" hidden></div>
+  <div id="nav">
+    <button type="button" data-layer="1" title="Troposfer">1</button>
+    <button type="button" data-layer="2" title="Stratosfer">2</button>
+    <button type="button" data-layer="3" title="Mesosfer">3</button>
+    <button type="button" data-layer="4" title="Termosfer">4</button>
+    <button type="button" data-layer="5" title="Eksosfer">5</button>
+    <button type="button" id="reset" title="Tampilkan semua lapisan">↺</button>
+  </div>
+  <button type="button" id="half">◓ SETENGAH BOLA</button>
+
+  <a-scene renderer="logarithmicDepthBuffer: true" vr-mode-ui="enabled: false" device-orientation-permission-ui="enabled: false">
+    <a-entity light="type: ambient; color: #ffffff; intensity: 1.2"></a-entity>
+    <a-entity light="type: directional; color: #ffffff; intensity: 0.8" position="0 2 1"></a-entity>
+    <a-entity id="pivot" position="0 0 -30">
+      <a-entity id="model-utama" atmosfer-model position="0 -5.6 0"></a-entity>
+    </a-entity>
+    <a-camera position="0 0 0" look-controls="enabled: false" wasd-controls="enabled: false"></a-camera>
+  </a-scene>
+
+  <script>
+    (function () {
+      const pivot = document.getElementById("pivot");
+      const card = document.getElementById("card");
+      const nomor = document.querySelectorAll("#nav [data-layer]");
+      let aktif = null, zoom = 1, setengah = false;
+
+      // Jarak kamera agar model pas di layar (potret maupun lanskap)
+      function atur() {
+        const v = 40 * Math.PI / 180;
+        const h = Math.atan(Math.tan(v) * innerWidth / innerHeight);
+        pivot.object3D.position.z = -12 / Math.sin(Math.min(v, h)) * zoom;
+      }
+      addEventListener("resize", atur);
+      pivot.addEventListener("loaded", atur);
+
+      function pilih(n) {
+        aktif = n === aktif ? null : n;
+        window.isolasiLapisan(aktif);
+        nomor.forEach(b => b.classList.toggle("active", +b.dataset.layer === aktif));
+        card.hidden = !aktif;
+        if (!aktif) return;
+        const d = window.MODEL_CONFIG.info.bagian[5 - aktif];
+        card.innerHTML = "<h3>" + d.nama + "</h3>" + d.ketinggian + " · " + d.suhu + "<p>" + d.deskripsi + "</p>";
+      }
+      nomor.forEach(b => b.addEventListener("click", () => pilih(+b.dataset.layer)));
+      document.getElementById("reset").addEventListener("click", () => pilih(aktif));
+      document.getElementById("half").addEventListener("click", function () {
+        setengah = !setengah;
+        window.MODEL_API.atur("setengah", setengah);
+        this.classList.toggle("active", setengah);
+      });
+
+      // Geser = putar, roda mouse / cubit = perbesar
+      const titik = new Map();
+      const ubahZoom = f => { zoom = Math.min(2, Math.max(.4, zoom * f)); atur(); };
+      const jarak = () => { const [a, b] = [...titik.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+      addEventListener("pointerdown", e => { if (e.target.tagName === "CANVAS") titik.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+      addEventListener("pointermove", e => {
+        const p = titik.get(e.pointerId);
+        if (!p) return;
+        const lama = titik.size === 2 ? jarak() : 0;
+        const dx = e.clientX - p.x, dy = e.clientY - p.y;
+        p.x = e.clientX; p.y = e.clientY;
+        if (titik.size === 2) return ubahZoom(lama / (jarak() || 1));
+        pivot.object3D.rotation.y += dx * .006;
+        pivot.object3D.rotation.x = Math.min(1.5, Math.max(-1.5, pivot.object3D.rotation.x + dy * .006));
+      });
+      ["pointerup", "pointercancel"].forEach(t => addEventListener(t, e => titik.delete(e.pointerId)));
+      addEventListener("wheel", e => ubahZoom(e.deltaY > 0 ? 1.08 : 1 / 1.08));
+    })();
+  </script>
+</body>
+</html>
